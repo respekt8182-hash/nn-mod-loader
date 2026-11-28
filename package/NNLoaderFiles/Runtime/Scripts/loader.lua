@@ -1,6 +1,7 @@
 local sha256 = require("sha256")
 local loader = {}
-local version = "1.0.0"
+local version = "2.0.0"
+loader.version = version
 local maxFile = 1024 * 1024
 local maxMod = 4 * maxFile
 
@@ -34,12 +35,20 @@ local function manifest(data)
             fields[key] = value
         end
     end
-    assert(fields.api == "1", "mod.ini requires api=1")
+    assert(fields.api == "1" or fields.api == "2", "mod.ini requires api=1 or api=2")
     assert(fields.name and utf8.len(fields.name) and utf8.len(fields.name) <= 40
         and fields.name ~= "" and not fields.name:find("%c"), "Invalid name in mod.ini")
     assert(fields.version and #fields.version <= 19 and fields.version:match("^%d+%.%d+%.%d+$"),
         "Version must use x.y.z")
-    assert(fields.scope == "shared" or fields.scope == "local", "Scope must be shared or local")
+    assert(fields.scope == "shared" or fields.scope == "local" or fields.scope == "solo",
+        "Scope must be shared, local or solo")
+    for field, limit in pairs({ author = 40, description = 140, details = 460 }) do
+        local value = fields[field]
+        assert(not value or (utf8.len(value) and utf8.len(value) <= limit and not value:find("%c")),
+            "Invalid " .. field .. " in mod.ini")
+    end
+    assert(not fields.live or (fields.api == "2" and (fields.live == "true" or fields.live == "false")),
+        "live can only be true or false with api=2")
     return fields
 end
 
@@ -59,12 +68,14 @@ local function prepare(row, dir)
     local config = read(path .. "/mod.ini", 8192)
     local fields = manifest(config)
     row.name, row.version, row.scope = fields.name, fields.version, fields.scope
+    row.author, row.description, row.details = fields.author, fields.description, fields.details
+    row.live = fields.live == "true"
+    row.marker = path .. "/disabled.txt"
+    row.enabled = not exists(row.marker)
     assert(row.id:match("^[a-z0-9][a-z0-9_%-]*$") and #row.id <= 48,
         "Mod directory must use a lowercase ASCII ID")
-    if exists(path .. "/disabled.txt") then
-        row.state = "disabled"
-        return
-    end
+    local icon = path .. "/icon.png"
+    if exists(icon) and read(icon, 512 * 1024) then row.icon = icon end
 
     assert(dir.Scripts, "Scripts directory is missing")
     local bytes, files, digests = 0, {}, {}
@@ -94,19 +105,44 @@ local function launch(row, files, log)
         assert(type(name) == "string", "Data path must be a string")
         return files["Data/" .. name]
     end
-    function api.guard(callback)
+    local function guard(callback, disabledReturn)
         assert(type(callback) == "function", "Expected a callback")
         return function(...)
-            if row.state ~= "active" then return end
+            if row.state ~= "active" then return disabledReturn end
             local result = table.pack(pcall(callback, ...))
             if result[1] then return table.unpack(result, 2, result.n) end
             row.state = "error"
             modlog(result[2])
+            return disabledReturn
         end
+    end
+    function api.guard(callback) return guard(callback) end
+    function api.onDisable(callback)
+        assert(row.live and type(callback) == "function", "onDisable requires live=true and a callback")
+        row.onDisable = callback
     end
 
     local environment = setmetatable({ NNMod = api }, { __index = _G })
     environment._G = environment
+    if row.live then
+        -- Keep registrations owned by this Lua state and gate their callbacks across menu toggles.
+        function environment.RegisterKeyBind(key, modifiers, callback)
+            if callback then return RegisterKeyBind(key, modifiers, guard(callback)) end
+            return RegisterKeyBind(key, guard(modifiers))
+        end
+        function environment.RegisterHook(path, pre, post)
+            if post then return RegisterHook(path, guard(pre), guard(post)) end
+            return RegisterHook(path, guard(pre))
+        end
+        function environment.RegisterLoadMapPreHook(callback) return RegisterLoadMapPreHook(guard(callback)) end
+        function environment.RegisterLoadMapPostHook(callback) return RegisterLoadMapPostHook(guard(callback)) end
+        function environment.ExecuteInGameThread(callback, ...)
+            return ExecuteInGameThread(guard(callback), ...)
+        end
+        function environment.LoopInGameThreadWithDelay(delay, callback)
+            return LoopInGameThreadWithDelay(delay, guard(callback, false))
+        end
+    end
     local loaded, loading = {}, {}
     local function execute(path)
         local source = assert(files[path], "Missing mod file " .. path)
@@ -127,6 +163,7 @@ local function launch(row, files, log)
         return value
     end
 
+    row.started = true
     execute("Scripts/main.lua")
     row.state = "active"
     modlog("active (" .. row.version .. ")")
@@ -164,8 +201,8 @@ function loader.discover(log)
         local row = { id = id, name = id, state = "pending" }
         self.rows[#self.rows + 1] = row
         local ok, problem = pcall(function()
-            local files = prepare(row, root[id])
-            if files then launch(row, files, log) end
+            row.files = prepare(row, root[id])
+            if row.enabled then launch(row, row.files, log) else row.state = "disabled" end
         end)
         if not ok then
             row.state = "error"
@@ -177,13 +214,53 @@ function loader.discover(log)
     return self
 end
 
+function loader.setEnabled(row, enabled, log)
+    if not row.files or row.enabled == enabled then return end
+    if enabled then
+        if exists(row.marker) then assert(os.remove(row.marker)) end
+    else
+        local marker = assert(io.open(row.marker, "wb"))
+        assert(marker:close())
+    end
+    row.enabled = enabled
+
+    if row.live and row.state ~= "error" then
+        if enabled then
+            if row.started then
+                row.state = "active"
+            else
+                local ok, problem = pcall(launch, row, row.files, log)
+                if not ok then
+                    row.state = "error"
+                    log(row.id .. ": " .. tostring(problem))
+                    return
+                end
+            end
+        else
+            row.state = "disabled"
+            if row.onDisable then
+                local ok, problem = pcall(row.onDisable)
+                if not ok then
+                    row.state = "error"
+                    log(row.id .. ": " .. tostring(problem))
+                    return
+                end
+            end
+        end
+    end
+    log(row.id .. ": " .. (enabled and "enabled" or "disabled")
+        .. " in main menu; runtime=" .. row.state)
+end
+
 function loader.session(self)
     local records, active, errors = {}, 0, 0
     for _, row in ipairs(self.rows) do
+        row.compat = nil
+        row.pending = row.files ~= nil and (row.enabled ~= (row.state == "active"))
         if row.state == "active" then
             active = active + 1
             if row.scope == "shared" then records[#records + 1] = row.id .. " " .. row.version .. " " .. row.digest end
-        elseif row.state == "error" then
+        elseif row.state == "error" and row.scope ~= "local" and row.scope ~= "solo" then
             errors = errors + 1
         end
     end
@@ -214,6 +291,31 @@ function loader.session(self)
             session.match = "match"
         else
             session.match = "mismatch"
+            if hostVersion ~= version or hostBuild ~= self.build then
+                session.issue = "Версия игры или загрузчика отличается."
+            else
+                local expected = {}
+                for id, ver, digest in host:gmatch("[\r\n]([a-z0-9_%-]+) (%d+%.%d+%.%d+) ([a-f0-9]+)") do
+                    expected[id] = ver .. " " .. digest
+                end
+                for _, row in ipairs(self.rows) do
+                    if row.scope == "shared" then
+                        local hostMod = expected[row.id]
+                        if row.state == "active" and not hostMod then
+                            row.compat = "Нет у хоста"
+                        elseif hostMod and row.state ~= "active" then
+                            row.compat = "Требуется хосту"
+                        elseif hostMod and hostMod ~= row.version .. " " .. row.digest then
+                            row.compat = "Другая версия или файлы"
+                        end
+                        expected[row.id] = nil
+                    end
+                end
+                local missing = {}
+                for id in pairs(expected) do missing[#missing + 1] = id end
+                table.sort(missing)
+                if #missing > 0 then session.issue = "Не установлен: " .. missing[1] end
+            end
         end
     end
     return session

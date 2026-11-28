@@ -16,7 +16,7 @@ if (Get-Process -Name 'NuclearNightmare','NuclearNightmare-Win64-Shipping' -Erro
 function Assert-Hash([string]$Path, [string]$Expected) {
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf) -or
         (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash -ne $Expected) {
-        throw "Unexpected file: $Path. NN Mod Loader 1.0.0 requires the official UE4SS 4.0.0 Windows release."
+        throw "Unexpected file: $Path. NN Mod Loader requires the official UE4SS 4.0.0 Windows release."
     }
 }
 
@@ -35,6 +35,7 @@ $ue4ss = Join-Path $win64 'ue4ss'
 $mods = Join-Path $ue4ss 'Mods'
 $target = Join-Path $mods 'NNModLoader'
 $source = Join-Path $PSScriptRoot 'Runtime'
+$version = (Get-Content -LiteralPath (Join-Path $source 'version.txt') -Raw).Trim()
 $stageName = 'NNLoader-stage-' + [Guid]::NewGuid().ToString('N')
 $proxyHash = '21FAFB3E49958E2B16721D57D5C1AF3EFCAAAE6D91A430BB6124A67E80F5FB42'
 $runtimeHash = '3843D81A8280096B0DE3C750EEBF15507E374C250DC551CBF07E7BE7ACC1E2BA'
@@ -85,7 +86,8 @@ if ((Test-Path -LiteralPath $proxy) -or (Test-Path -LiteralPath $ue4ss)) {
     Write-Host 'Installed official UE4SS 4.0.0.'
 }
 
-New-Item -ItemType Directory -Path (Join-Path $GameRoot 'Mods') -Force | Out-Null
+$rootMods = Join-Path $GameRoot 'Mods'
+New-Item -ItemType Directory -Path $rootMods -Force | Out-Null
 $stage = Join-Path $ue4ss $stageName
 $backup = $null
 try {
@@ -111,4 +113,28 @@ try {
     Remove-InstallerStage $stage $ue4ss
 }
 
-Write-Host 'NN Mod Loader 1.0.0 installed. Put mod folders into Mods and press F6 in-game.' -ForegroundColor Green
+$stive = Join-Path $rootMods 'stive'
+$bundled = Join-Path $PSScriptRoot 'BundledMods\stive'
+if (-not (Test-Path -LiteralPath $stive)) {
+    $stiveStage = Join-Path $GameRoot $stageName
+    try {
+        Copy-Item -LiteralPath $bundled -Destination $stiveStage -Recurse
+        $legacyConfig = Join-Path $mods 'NNDoorDraft\Scripts\config.lua'
+        if (Test-Path -LiteralPath $legacyConfig -PathType Leaf) {
+            Copy-Item -LiteralPath $legacyConfig -Destination (Join-Path $stiveStage 'Scripts\config.lua') -Force
+        }
+        [IO.Directory]::Move($stiveStage, $stive)
+    } finally {
+        Remove-InstallerStage $stiveStage $GameRoot
+    }
+}
+if (Test-Path -LiteralPath (Join-Path $stive 'mod.ini') -PathType Leaf) {
+    $legacy = Join-Path $mods 'NNDoorDraft'
+    if (Test-Path -LiteralPath $legacy -PathType Container) {
+        $backupRoot = Join-Path $ue4ss 'NNModLoader-backups'
+        New-Item -ItemType Directory -Path $backupRoot -Force | Out-Null
+        [IO.Directory]::Move($legacy, (Join-Path $backupRoot ('NNDoorDraft-' + [Guid]::NewGuid().ToString('N'))))
+    }
+}
+
+Write-Host "NN Mod Loader $version installed. Put mod folders into Mods and press F6 in-game." -ForegroundColor Green

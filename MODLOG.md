@@ -1,5 +1,11 @@
 # NN Mod Loader
 
+## 2.0
+
+- Keep UE4SS 4.0.0 and the verified viewport UMG integration. Add persistent menu controls and Lua callback gating for opted-in packages, with restart pending for older packages. Include Stive as a standalone-only package.
+- Snapshots under %USERPROFILE%\.universal-modder\backups: nn-2-saves/20261128-200020.zip, nn-2-config/20261128-200020.zip, nn-2-engine-mods/20261128-200021.zip and nn-2-root-mods/20261128-200021.zip.
+- Release source is the GitHub repository respekt8182-hash/nn-mod-loader. The updater checks its public release manifest in a separate PowerShell process and applies a verified release only after player consent and a closed game.
+
 - Nuclear Nightmare for Steam, app 2909110, build 26967657, Unreal Engine 5.6.1, Windows x64. Universal Modder detected UE4SS and found no local anti-cheat indicators.
 - Reuse the installed RE-UE4SS 4.0.0 (30afe5ff) and its documented Lua API. One independently installed UE4SS bridge scans the root Mods directory. The UI uses the in-game UMG viewport and co-op verification uses a session file compared locally.
 - The official UE4SS ZIP for clean installations has SHA-256 251ad0d1381a241750e036f5918cbf2b5d7ec58ebc608cb2dd09d459d0c81e45.
