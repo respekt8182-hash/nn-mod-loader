@@ -24,3 +24,7 @@
 ## Для авторов модов
 
 У каждого пакета есть папка с `mod.ini` и `Scripts/main.lua`. Положите `icon.png` рядом с манифестом для обложки. Готовый пример лежит в `NNLoaderFiles/Examples` внутри ZIP. [Формат пакета и Lua API](package/NNLoaderFiles/MODDING.md)
+
+## Как выпустить обновление загрузчика
+
+Укажите новую версию в `Runtime/version.txt` и `Runtime/Scripts/loader.lua` внутри `package/NNLoaderFiles`. Выполните `python build_release.py` и добавьте оба выходных файла, ZIP и `NN-Mod-Loader-update.json`, к одному релизу с тегом `vX.Y.Z`. Опубликуйте релиз как **Latest**, когда оба файла загружены. Установленный загрузчик проверяет этот манифест при запуске.

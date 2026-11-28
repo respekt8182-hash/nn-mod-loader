@@ -45,12 +45,16 @@ The initial title and multiplayer setup UI run in NewMainMenu. A real Low Island
 
 The F6 panel opened in the title world and in a real solo Low Island run. Lua executed from root Mods and responded to its F7 test key on both maps. An independent Python hashlib calculation matched the package and session digests. The live panel displayed match and mismatch with controlled host files. The final archive was extracted and installed successfully in a clean directory fixture. Original saves and config matched their pre-test snapshots. A live two-player Steam session was not tested.
 
+Version 2 added UMG cards, mouse controls, Stive as a standalone package, and a GitHub release updater. The live game displayed the cover and opened the details on click. The disabled state persisted across a game restart. In a separate clean directory, the updater detected and downloaded the public v2.0.0 ZIP from an older test version, verified its digest, applied the installer and preserved the mod settings.
+
 ## Gotchas
 
 1. **F9 starts another action.** Door Draft already registers F9 and travels to Low Island. The loader uses F6 and leaves F8 to Mod Bench.
 2. **Hidden rows leave a gap.** ESlateVisibility value 2 reserves layout space. Use Collapsed (1) for unused list rows.
 3. **Returning to a different map closes the overlay.** The widget belongs to its current world. Attach to the current GameViewportSubsystem when F6 is pressed again.
 4. **The local publish checker reports installed copies of the mod as game files.** Compare with stock game directories and inspect the flagged paths in the live installation.
+5. **The stock UMG font can miss a gear symbol.** Import a tiny gear texture with the same KismetRenderingLibrary function used for PNG covers.
+6. **PowerShell can return downloaded JSON as bytes.** Decode the response as UTF-8 when it is a byte array before calling ConvertFrom-Json.
 
 ## Assets
 

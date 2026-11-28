@@ -5,6 +5,12 @@
 - Keep UE4SS 4.0.0 and the verified viewport UMG integration. Add persistent menu controls and Lua callback gating for opted-in packages, with restart pending for older packages. Include Stive as a standalone-only package.
 - Snapshots under %USERPROFILE%\.universal-modder\backups: nn-2-saves/20261128-200020.zip, nn-2-config/20261128-200020.zip, nn-2-engine-mods/20261128-200021.zip and nn-2-root-mods/20261128-200021.zip.
 - Release source is the GitHub repository respekt8182-hash/nn-mod-loader. The updater checks its public release manifest in a separate PowerShell process and applies a verified release only after player consent and a closed game.
+- The game uses the stock UMG font, which lacks the gear glyph. The panel ships an original raster gear for the details button and imports cover textures with KismetRenderingLibrary.ImportFileAsTexture2D. Mouse input uses hovered UMG buttons and UE4SS's left mouse key binding.
+- Stive cover: `package/NNLoaderFiles/BundledMods/stive/icon.png`. The built-in OpenAI ImageGen prompt requested an original square survival-horror thumbnail of a slightly open corrugated steel Antarctic shelter door, amber light on a frost-covered threshold, windblown snow, dark teal and charcoal shadows, a strong silhouette, and no text or game assets.
+- The local archive of the earlier example and Mod Bench is `ue4ss/NNModLoader-backups/curated-2.0.0`. The installer moved the earlier Door Draft to its own backup directory after carrying over its settings.
+- Steam build 26967657 opened the new panel and loaded the actual cover. Left-click details and disable worked. A restart preserved the disabled marker. The game saw `2.0.0 current -` from the public GitHub manifest after release publication.
+- A separate clean Windows directory installed the release ZIP. Supplying an older version to the updater returned `1.9.9 available 2.0.0`, verified the hosted ZIP, installed 2.0.0 and preserved Stive's config and disabled marker.
+- Original saves and settings matched their pre-test snapshots. Local publish lint passed for all 24 package files. No gameplay video was made for 2.0.
 
 - Nuclear Nightmare for Steam, app 2909110, build 26967657, Unreal Engine 5.6.1, Windows x64. Universal Modder detected UE4SS and found no local anti-cheat indicators.
 - Reuse the installed RE-UE4SS 4.0.0 (30afe5ff) and its documented Lua API. One independently installed UE4SS bridge scans the root Mods directory. The UI uses the in-game UMG viewport and co-op verification uses a session file compared locally.
